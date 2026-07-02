@@ -1,0 +1,968 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<title>Pointeuse</title>
+<style>
+  :root{
+    --bg:#12141a;
+    --surface:#1b1e27;
+    --surface-2:#232734;
+    --line:#2c303d;
+    --ink:#f4f1ea;
+    --ink-dim:#9aa0ae;
+    --in:#5fd98a;
+    --in-dim:#264a35;
+    --out:#e8a33d;
+    --out-dim:#4a3a1e;
+    --danger:#e0666b;
+    --danger-dim:#3a2226;
+    --accent:#7c9eff;
+    --accent-dim:#26304d;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
+  html,body{margin:0; padding:0;}
+  body{
+    background:var(--bg);
+    color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+    min-height:100vh;
+    padding-bottom:40px;
+  }
+  .clockface{
+    font-family:"SF Mono","Courier New",monospace;
+    font-variant-numeric:tabular-nums;
+  }
+  header{
+    padding:22px 20px 16px;
+    border-bottom:1px solid var(--line);
+    position:sticky; top:0; z-index:5;
+    background:rgba(18,20,26,0.92);
+    backdrop-filter:blur(8px);
+  }
+  .eyebrow{
+    font-size:11px; letter-spacing:0.14em; text-transform:uppercase;
+    color:var(--ink-dim); margin:0 0 6px;
+  }
+  .now-row{display:flex; align-items:baseline; justify-content:space-between;}
+  .now-time{font-size:34px; font-weight:700; letter-spacing:0.01em;}
+  .now-date{font-size:12px; color:var(--ink-dim); text-transform:capitalize;}
+
+  .tabs{
+    display:flex; gap:6px; padding:14px 20px 0;
+  }
+  .tab{
+    flex:1; text-align:center; padding:9px 0; font-size:13px; font-weight:600;
+    color:var(--ink-dim); background:var(--surface); border:1px solid var(--line);
+    border-radius:10px; cursor:pointer; user-select:none;
+  }
+  .tab.active{ color:var(--bg); background:var(--ink); border-color:var(--ink);}
+
+  main{padding:16px 20px 0;}
+
+  /* --- Liste équipe / pointage --- */
+  .list{display:flex; flex-direction:column; gap:10px; margin-top:6px;}
+  .person{
+    display:flex; align-items:center; gap:12px;
+    background:var(--surface); border:1px solid var(--line);
+    border-radius:14px; padding:14px 14px;
+    transition:transform .08s ease;
+  }
+  .dot{
+    width:10px; height:10px; border-radius:50%; flex:none;
+    background:var(--ink-dim);
+  }
+  .dot.in{background:var(--in); box-shadow:0 0 0 4px var(--in-dim);}
+  .dot.break{background:var(--accent); box-shadow:0 0 0 4px var(--accent-dim);}
+  .pinfo{flex:1; min-width:0;}
+  .pname{font-size:16px; font-weight:600;}
+  .pstatus{font-size:12.5px; color:var(--ink-dim); margin-top:2px;}
+  .pstatus.in{color:var(--in);}
+  .pstatus.break{color:var(--accent);}
+
+  .paction-group{display:flex; gap:6px; flex:none;}
+  .paction{
+    font-size:12px; font-weight:700; letter-spacing:.03em; text-transform:uppercase;
+    padding:9px 12px; border-radius:9px; white-space:nowrap; cursor:pointer;
+    transition:transform .08s ease;
+  }
+  .paction:active{transform:scale(0.94);}
+  .paction.arrive{background:var(--in-dim); color:var(--in);}
+  .paction.resume{background:var(--in-dim); color:var(--in);}
+  .paction.pause{background:var(--accent-dim); color:var(--accent);}
+  .paction.leave{background:var(--out-dim); color:var(--out);}
+
+  .empty{
+    text-align:center; color:var(--ink-dim); font-size:14px;
+    padding:60px 20px;
+  }
+
+  .hint{
+    text-align:center; color:var(--ink-dim); font-size:12px; margin-top:14px;
+  }
+
+  .addrow{
+    display:flex; gap:8px; margin-top:14px;
+  }
+  .addrow input{
+    flex:1; background:var(--surface); border:1px solid var(--line);
+    color:var(--ink); border-radius:10px; padding:12px 14px; font-size:15px;
+    outline:none;
+  }
+  .addrow input:focus{border-color:var(--ink-dim);}
+  .addrow button{
+    background:var(--ink); color:var(--bg); border:none; border-radius:10px;
+    padding:0 18px; font-weight:700; font-size:14px; cursor:pointer;
+  }
+  .removebtn{
+    background:none; border:none; color:var(--danger); font-size:12px;
+    padding:6px 4px; cursor:pointer; opacity:0.85;
+  }
+  .editlist .pname{font-weight:500;}
+
+  /* --- Calendrier --- */
+  .navrow{
+    display:flex; align-items:center; justify-content:space-between;
+    margin-top:6px; font-size:14px; color:var(--ink-dim);
+  }
+  .navrow button{
+    background:var(--surface); border:1px solid var(--line); color:var(--ink);
+    border-radius:8px; width:36px; height:36px; font-size:17px; cursor:pointer;
+  }
+  .navlabel{font-weight:700; color:var(--ink); text-transform:capitalize; font-size:16px;}
+
+  .weekdays{
+    display:grid; grid-template-columns:repeat(7,1fr); gap:4px;
+    margin-top:16px; margin-bottom:6px;
+  }
+  .weekdays span{
+    text-align:center; font-size:10.5px; color:var(--ink-dim);
+    text-transform:uppercase; letter-spacing:.04em;
+  }
+  .calgrid{
+    display:grid; grid-template-columns:repeat(7,1fr); gap:4px;
+  }
+  .cal-cell{
+    aspect-ratio:1/1; display:flex; flex-direction:column; align-items:center;
+    justify-content:center; gap:3px; border-radius:10px; cursor:pointer;
+    background:var(--surface); border:1px solid transparent; position:relative;
+  }
+  .cal-cell.blank{background:transparent; cursor:default;}
+  .cal-cell .daynum{font-size:13px; font-weight:600;}
+  .cal-cell.today{border-color:var(--accent);}
+  .cal-cell.selected{background:var(--accent-dim); border-color:var(--accent);}
+  .cal-cell .marks{display:flex; gap:2px;}
+  .cal-cell .mk{width:4px; height:4px; border-radius:50%; background:var(--in);}
+
+  .daypanel{
+    margin-top:18px; background:var(--surface); border:1px solid var(--line);
+    border-radius:14px; padding:14px 16px;
+  }
+  .daypanel h3{
+    margin:0 0 10px; font-size:14px; font-weight:700; text-transform:capitalize;
+  }
+  .demp{padding:11px 0; border-bottom:1px solid var(--line);}
+  .demp:last-child{border-bottom:none;}
+  .demp-head{display:flex; justify-content:space-between; align-items:baseline; margin-bottom:6px; gap:8px;}
+  .demp-name{font-size:14.5px; font-weight:600;}
+  .demp-totals{display:flex; gap:8px; font-family:"SF Mono","Courier New",monospace; font-size:12.5px; font-weight:700;}
+  .demp-totals .w{color:var(--in);}
+  .demp-totals .p{color:var(--accent);}
+  .demp-recap{
+    display:flex; gap:16px; font-size:13px; color:var(--ink-dim); margin-bottom:8px;
+  }
+  .demp-recap b{color:var(--ink); font-weight:700; font-family:"SF Mono","Courier New",monospace;}
+  .demp-none{font-size:13px; color:var(--ink-dim);}
+  .chips{display:flex; flex-wrap:wrap; gap:6px; margin-top:2px;}
+  .chip{
+    font-size:12.5px; padding:6px 10px; border-radius:8px; cursor:pointer;
+    border:1px solid var(--line); background:var(--surface-2);
+  }
+  .chip.in, .chip.break_end{color:var(--in); border-color:var(--in-dim);}
+  .chip.out{color:var(--out); border-color:var(--out-dim);}
+  .chip.break_start{color:var(--accent); border-color:var(--accent-dim);}
+  .chip.addnew{color:var(--ink-dim); border-color:var(--line); border-style:dashed;}
+
+  table.summary{
+    width:100%; border-collapse:collapse; margin-top:16px;
+    background:var(--surface); border:1px solid var(--line); border-radius:14px;
+    overflow:hidden;
+  }
+  table.summary th{
+    text-align:left; font-size:11px; letter-spacing:.06em; text-transform:uppercase;
+    color:var(--ink-dim); padding:12px 14px; border-bottom:1px solid var(--line);
+    font-weight:600;
+  }
+  table.summary td{
+    padding:12px 14px; border-bottom:1px solid var(--line); font-size:14.5px;
+  }
+  table.summary tr:last-child td{border-bottom:none;}
+  td.hours{font-family:"SF Mono","Courier New",monospace; text-align:right; font-weight:700; color:var(--in);}
+  td.pause{font-family:"SF Mono","Courier New",monospace; text-align:right; font-weight:700; color:var(--accent);}
+  tr.total td{font-weight:700; background:var(--surface-2);}
+  tr.total td.hours{color:var(--out);}
+
+  .sectionlabel{
+    font-size:12px; letter-spacing:.06em; text-transform:uppercase; color:var(--ink-dim);
+    margin:22px 0 8px;
+  }
+
+  .periodrow{display:flex; gap:6px; margin-top:20px;}
+  .pchip{
+    flex:1; text-align:center; padding:8px 0; font-size:12.5px; font-weight:600;
+    color:var(--ink-dim); background:var(--surface); border:1px solid var(--line);
+    border-radius:9px; cursor:pointer;
+  }
+  .pchip.active{color:var(--accent); border-color:var(--accent); background:var(--accent-dim);}
+
+  /* --- Modal --- */
+  .overlay{
+    position:fixed; inset:0; background:rgba(8,9,12,0.7);
+    display:none; align-items:flex-end; justify-content:center; z-index:50;
+  }
+  .overlay.show{display:flex;}
+  .modal{
+    width:100%; max-width:480px; background:var(--surface);
+    border:1px solid var(--line); border-radius:18px 18px 0 0;
+    padding:20px 20px 26px; animation:slideup .18s ease;
+  }
+  @keyframes slideup{ from{transform:translateY(24px); opacity:0;} to{transform:translateY(0); opacity:1;} }
+  .modal h3{margin:0 0 2px; font-size:16px; font-weight:700;}
+  .modal .msub{font-size:12.5px; color:var(--ink-dim); margin-bottom:16px;}
+  .typegrid{display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:14px;}
+  .typebtn{
+    text-align:center; padding:10px 0; font-size:13.5px; font-weight:700;
+    border-radius:10px; cursor:pointer; border:1px solid var(--line); background:var(--surface-2);
+    color:var(--ink-dim);
+  }
+  .typebtn.active[data-type="in"], .typebtn.active[data-type="break_end"]{
+    color:var(--in); border-color:var(--in); background:var(--in-dim);
+  }
+  .typebtn.active[data-type="out"]{
+    color:var(--out); border-color:var(--out); background:var(--out-dim);
+  }
+  .typebtn.active[data-type="break_start"]{
+    color:var(--accent); border-color:var(--accent); background:var(--accent-dim);
+  }
+  .fieldrow{display:flex; gap:10px; margin-bottom:16px;}
+  .fieldrow > div{flex:1;}
+  .fieldrow label{display:block; font-size:11px; color:var(--ink-dim); text-transform:uppercase; letter-spacing:.05em; margin-bottom:6px;}
+  .fieldrow input{
+    width:100%; background:var(--surface-2); border:1px solid var(--line); color:var(--ink);
+    border-radius:10px; padding:11px 12px; font-size:15px; outline:none;
+    color-scheme:dark;
+  }
+  .modalbtns{display:flex; gap:8px;}
+  .btn{
+    flex:1; padding:12px 0; border-radius:10px; font-size:14px; font-weight:700;
+    border:none; cursor:pointer; text-align:center;
+  }
+  .btn-cancel{background:var(--surface-2); color:var(--ink-dim); border:1px solid var(--line);}
+  .btn-save{background:var(--ink); color:var(--bg);}
+  .btn-delete{background:var(--danger-dim); color:var(--danger); flex:0 0 auto; padding:12px 16px;}
+</style>
+</head>
+<body>
+
+<header>
+  <p class="eyebrow">Pointeuse</p>
+  <div class="now-row">
+    <div class="clockface now-time" id="nowTime">--:--:--</div>
+    <div class="now-date" id="nowDate">-</div>
+  </div>
+</header>
+
+<div class="tabs">
+  <div class="tab active" data-tab="pointage">Pointage</div>
+  <div class="tab" data-tab="calendrier">Calendrier</div>
+  <div class="tab" data-tab="equipe">Équipe</div>
+</div>
+
+<main>
+
+  <!-- POINTAGE -->
+  <section id="view-pointage">
+    <div class="list" id="pointageList"></div>
+    <p class="empty" id="pointageEmpty" style="display:none;">Aucun prénom pour l'instant.<br>Va dans l'onglet <strong>Équipe</strong> pour en ajouter.</p>
+    <p class="hint" id="pointageHint" style="display:none;">Touche Arrivée, Pause ou Départ — l'heure est enregistrée automatiquement. Pour corriger une heure, va dans Calendrier.</p>
+  </section>
+
+  <!-- CALENDRIER -->
+  <section id="view-calendrier" style="display:none;">
+    <div class="navrow">
+      <button id="navPrev">‹</button>
+      <span class="navlabel" id="navLabel">-</span>
+      <button id="navNext">›</button>
+    </div>
+    <div class="weekdays">
+      <span>L</span><span>M</span><span>M</span><span>J</span><span>V</span><span>S</span><span>D</span>
+    </div>
+    <div class="calgrid" id="calGrid"></div>
+
+    <div class="daypanel">
+      <h3 id="dayTitle">-</h3>
+      <div id="dayDetail"></div>
+    </div>
+
+    <div class="periodrow" id="totalsToggle">
+      <div class="pchip active" data-scope="month">Ce mois</div>
+      <div class="pchip" data-scope="all">Depuis le début</div>
+    </div>
+    <p class="sectionlabel" id="totalsLabel">Total du mois</p>
+    <table class="summary" id="monthTable">
+      <thead><tr><th>Prénom</th><th style="text-align:right;">Heures</th><th style="text-align:right;">Pause</th></tr></thead>
+      <tbody id="monthBody"></tbody>
+    </table>
+  </section>
+
+  <!-- EQUIPE -->
+  <section id="view-equipe" style="display:none;">
+    <div class="addrow">
+      <input type="text" id="newName" placeholder="Prénom" maxlength="30">
+      <button id="addBtn">Ajouter</button>
+    </div>
+    <div class="list editlist" id="equipeList" style="margin-top:16px;"></div>
+
+    <p class="sectionlabel">Sauvegarde</p>
+    <p class="hint" style="margin-top:0; text-align:left;">
+      Les données restent enregistrées dans ce navigateur tant que tu ne le désinstalles pas
+      ou ne vides pas son cache. Exporte régulièrement un fichier de sauvegarde pour ne
+      jamais perdre l'historique (changement de téléphone, réinstallation, etc.).
+    </p>
+    <div class="addrow">
+      <button id="exportBtn" style="flex:1;">Exporter les données</button>
+      <button id="importBtn" style="flex:1; background:var(--surface-2); color:var(--ink); border:1px solid var(--line);">Restaurer</button>
+      <input type="file" id="importFile" accept="application/json" style="display:none;">
+    </div>
+  </section>
+
+</main>
+
+<!-- Modal pointage -->
+<div class="overlay" id="overlay">
+  <div class="modal">
+    <h3 id="modalName">-</h3>
+    <p class="msub" id="modalSub">Choisis le type et l'heure</p>
+    <div class="typegrid">
+      <div class="typebtn" data-type="in">Arrivée</div>
+      <div class="typebtn" data-type="break_start">Pause</div>
+      <div class="typebtn" data-type="break_end">Reprise</div>
+      <div class="typebtn" data-type="out">Départ</div>
+    </div>
+    <div class="fieldrow">
+      <div>
+        <label>Date</label>
+        <input type="date" id="fieldDate">
+      </div>
+      <div>
+        <label>Heure</label>
+        <input type="time" id="fieldTime">
+      </div>
+    </div>
+    <div class="modalbtns">
+      <button type="button" class="btn btn-delete" id="deleteBtn" style="display:none;">Suppr.</button>
+      <button type="button" class="btn btn-cancel" id="cancelBtn">Annuler</button>
+      <button type="button" class="btn btn-save" id="saveBtn">Enregistrer</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+  const STORE_EMPLOYEES = "pointeuse:employees";
+  const STORE_PUNCHES = "pointeuse:punches";
+  const DEFAULT_TEAM = ["Rebecca", "Laura", "Shana", "Judith", "Nathalie"];
+  const TYPE_LABELS = { in: 'Arrivée', out: 'Départ', break_start: 'Pause', break_end: 'Reprise' };
+
+  let employees = []; // {id, name}
+  let punches = [];   // {id, employeeId, type:'in'|'out'|'break_start'|'break_end', ts: epoch ms}
+  let calAnchor = new Date();     // month currently displayed
+  let selectedDate = new Date();  // day currently detailed
+  let totalsScope = 'month';      // 'month' | 'all'
+
+  // modal state
+  let modalMode = null;      // 'new' | 'edit'
+  let modalEmployeeId = null;
+  let modalPunchId = null;
+  let modalType = 'in';
+
+  const $ = (sel) => document.querySelector(sel);
+  const $$ = (sel) => Array.from(document.querySelectorAll(sel));
+
+  function uid(){ return Date.now().toString(36) + Math.random().toString(36).slice(2,7); }
+
+  function loadKey(key){
+    try{
+      const local = localStorage.getItem(key);
+      return local ? JSON.parse(local) : [];
+    }catch(err){ return []; }
+  }
+
+  function saveKey(key, value){
+    try{
+      localStorage.setItem(key, JSON.stringify(value));
+    }catch(err){
+      console.error('save failed for ' + key, err);
+    }
+  }
+
+  async function load(){
+    employees = loadKey(STORE_EMPLOYEES);
+    punches = loadKey(STORE_PUNCHES);
+
+    if(employees.length === 0){
+      employees = DEFAULT_TEAM.map(name => ({ id: uid(), name }));
+      await saveEmployees();
+    }
+    render();
+  }
+
+  async function saveEmployees(){ saveKey(STORE_EMPLOYEES, employees); }
+  async function savePunches(){ saveKey(STORE_PUNCHES, punches); }
+
+  // ---- State machine helpers -------------------------------------------------
+  // A person's day is a sequence of: in -> (break_start -> break_end)* -> out
+  // "state" is 'out' (not working), 'in' (working), or 'break' (on break).
+
+  function currentStateInfo(empId){
+    const evs = punches.filter(p => p.employeeId === empId).sort((a,b)=>a.ts-b.ts);
+    let state = 'out', sinceTs = null;
+    evs.forEach(ev => {
+      if(ev.type === 'in'){ if(state === 'out'){ state = 'in'; sinceTs = ev.ts; } }
+      else if(ev.type === 'break_start'){ if(state === 'in'){ state = 'break'; sinceTs = ev.ts; } }
+      else if(ev.type === 'break_end'){ if(state === 'break'){ state = 'in'; sinceTs = ev.ts; } }
+      else if(ev.type === 'out'){ if(state === 'in' || state === 'break'){ state = 'out'; sinceTs = ev.ts; } }
+    });
+    return { state, sinceTs, lastPunch: evs.length ? evs[evs.length-1] : null };
+  }
+
+  function stateAfter(sortedEvs){
+    let state = 'out';
+    sortedEvs.forEach(ev => {
+      if(ev.type === 'in'){ if(state === 'out') state = 'in'; }
+      else if(ev.type === 'break_start'){ if(state === 'in') state = 'break'; }
+      else if(ev.type === 'break_end'){ if(state === 'break') state = 'in'; }
+      else if(ev.type === 'out'){ state = 'out'; }
+    });
+    return state;
+  }
+
+  function overlapMs(s, e, startTs, endTs){
+    const a = Math.max(s, startTs), b = Math.min(e, endTs);
+    return b > a ? (b - a) : 0;
+  }
+
+  // Splits a sorted event list into worked ms and break ms, clipped to [startTs,endTs].
+  function accumulate(sortedEvs, startTs, endTs, nowTs){
+    let workMs = 0, breakMs = 0, state = 'out', segStart = null;
+    sortedEvs.forEach(ev => {
+      if(ev.type === 'in'){
+        if(state === 'out'){ state = 'in'; segStart = ev.ts; }
+      } else if(ev.type === 'break_start'){
+        if(state === 'in'){ workMs += overlapMs(segStart, ev.ts, startTs, endTs); state = 'break'; segStart = ev.ts; }
+      } else if(ev.type === 'break_end'){
+        if(state === 'break'){ breakMs += overlapMs(segStart, ev.ts, startTs, endTs); state = 'in'; segStart = ev.ts; }
+      } else if(ev.type === 'out'){
+        if(state === 'in'){ workMs += overlapMs(segStart, ev.ts, startTs, endTs); state = 'out'; segStart = null; }
+        else if(state === 'break'){ breakMs += overlapMs(segStart, ev.ts, startTs, endTs); state = 'out'; segStart = null; }
+      }
+    });
+    if(state === 'in'){ workMs += overlapMs(segStart, nowTs, startTs, endTs); }
+    else if(state === 'break'){ breakMs += overlapMs(segStart, nowTs, startTs, endTs); }
+    return { workMs, breakMs };
+  }
+
+  function fmtTime(ts){
+    return new Date(ts).toLocaleTimeString('fr-FR', {hour:'2-digit', minute:'2-digit'});
+  }
+
+  function escapeHtml(str){
+    return str.replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  }
+
+  function fmtDuration(ms){
+    if(ms <= 0) return '0h00';
+    const totalMin = Math.round(ms / 60000);
+    const h = Math.floor(totalMin / 60);
+    const m = totalMin % 60;
+    return `${h}h${String(m).padStart(2,'0')}`;
+  }
+
+  function sameDay(a, b){
+    return a.getFullYear()===b.getFullYear() && a.getMonth()===b.getMonth() && a.getDate()===b.getDate();
+  }
+
+  function pad2(n){ return String(n).padStart(2,'0'); }
+  function dateInputVal(d){ return `${d.getFullYear()}-${pad2(d.getMonth()+1)}-${pad2(d.getDate())}`; }
+  function timeInputVal(d){ return `${pad2(d.getHours())}:${pad2(d.getMinutes())}`; }
+
+  // ---------- Modal ----------
+  // modalCtxMap: when defined, the modal is in "smart" mode -- selecting a type that
+  // already has a punch for the relevant day edits that punch instead of creating a
+  // duplicate. Left undefined for direct chip edits (calendar tab), where the target
+  // punch is fixed and must not change when toggling type.
+  let modalCtxMap, modalDefaultDate;
+
+  function setFieldsFromDate(d){
+    $('#fieldDate').value = dateInputVal(d);
+    $('#fieldTime').value = timeInputVal(d);
+  }
+
+  function openModal({mode, employeeId, punchId, type, date, ctxMap}){
+    modalEmployeeId = employeeId;
+    modalPunchId = punchId || null;
+    modalMode = mode;
+    modalDefaultDate = date;
+    modalCtxMap = ctxMap;
+
+    const emp = employees.find(e => e.id === employeeId);
+    $('#modalName').textContent = emp ? emp.name : '';
+
+    applyModalType(type, true);
+    $('#overlay').classList.add('show');
+  }
+
+  function applyModalType(type, isInitial){
+    modalType = type;
+    const ctxDefined = typeof modalCtxMap !== 'undefined';
+
+    if(ctxDefined){
+      const ctx = modalCtxMap ? modalCtxMap[type] : null;
+      if(ctx){
+        modalMode = 'edit';
+        modalPunchId = ctx.id;
+        setFieldsFromDate(new Date(ctx.ts));
+      } else {
+        modalMode = 'new';
+        modalPunchId = null;
+        setFieldsFromDate(modalDefaultDate);
+      }
+    } else if(isInitial){
+      setFieldsFromDate(modalDefaultDate);
+    }
+
+    $('#modalSub').textContent = modalMode === 'edit' ? 'Modifier ce pointage' : 'Choisis le type et l\'heure';
+    $('#deleteBtn').style.display = modalMode === 'edit' ? 'block' : 'none';
+    $$('.typebtn').forEach(btn => btn.classList.toggle('active', btn.getAttribute('data-type') === type));
+  }
+
+  function setModalType(type){
+    applyModalType(type, false);
+  }
+
+  function closeModal(){
+    $('#overlay').classList.remove('show');
+    modalMode = null; modalEmployeeId = null; modalPunchId = null;
+  }
+
+  async function saveModal(){
+    try{
+      if(document.activeElement && document.activeElement.blur) document.activeElement.blur();
+      const dateStr = $('#fieldDate').value;
+      const timeStr = $('#fieldTime').value;
+      if(!dateStr || !timeStr){ alert('Merci de renseigner la date et l\'heure.'); return; }
+      const [y,mo,da] = dateStr.split('-').map(Number);
+      const [hh,mi] = timeStr.split(':').map(Number);
+      const ts = new Date(y, mo-1, da, hh, mi, 0, 0).getTime();
+
+      if(modalMode === 'edit'){
+        const p = punches.find(x => x.id === modalPunchId);
+        if(p){ p.type = modalType; p.ts = ts; }
+      } else {
+        punches.push({ id: uid(), employeeId: modalEmployeeId, type: modalType, ts });
+      }
+      await savePunches();
+      closeModal();
+      render();
+    }catch(err){
+      console.error('saveModal failed', err);
+      alert('Erreur pendant l\'enregistrement : ' + (err && err.message ? err.message : err));
+    }
+  }
+
+  async function deleteModal(){
+    try{
+      punches = punches.filter(x => x.id !== modalPunchId);
+      await savePunches();
+      closeModal();
+      render();
+    }catch(err){
+      console.error('deleteModal failed', err);
+      alert('Erreur pendant la suppression : ' + (err && err.message ? err.message : err));
+    }
+  }
+
+  $$('.typebtn').forEach(btn => {
+    btn.addEventListener('click', () => setModalType(btn.getAttribute('data-type')));
+  });
+  $('#cancelBtn').addEventListener('click', closeModal);
+  $('#saveBtn').addEventListener('click', saveModal);
+  $('#deleteBtn').addEventListener('click', deleteModal);
+  $('.modal').addEventListener('click', (e) => { e.stopPropagation(); });
+  $('#overlay').addEventListener('click', () => closeModal());
+
+  // ---------- Pointage tab ----------
+  async function punch(empId, type){
+    punches.push({ id: uid(), employeeId: empId, type, ts: Date.now() });
+    await savePunches();
+    render();
+  }
+
+  function renderPointage(){
+    const list = $('#pointageList');
+    const empty = $('#pointageEmpty');
+    const hint = $('#pointageHint');
+    list.innerHTML = '';
+    if(employees.length === 0){
+      empty.style.display = 'block';
+      hint.style.display = 'none';
+      return;
+    }
+    empty.style.display = 'none';
+    hint.style.display = 'block';
+    employees.forEach(emp => {
+      const info = currentStateInfo(emp.id);
+      const row = document.createElement('div');
+      row.className = 'person';
+
+      const dotClass = info.state === 'in' ? 'in' : (info.state === 'break' ? 'break' : '');
+      let statusHtml;
+      if(info.state === 'in') statusHtml = `Présente depuis ${fmtTime(info.sinceTs)}`;
+      else if(info.state === 'break') statusHtml = `En pause depuis ${fmtTime(info.sinceTs)}`;
+      else statusHtml = info.lastPunch ? `Partie à ${fmtTime(info.lastPunch.ts)}` : 'Pas encore pointé';
+
+      const isAtWork = info.state !== 'out';
+      const onBreak = info.state === 'break';
+      const btn1 = isAtWork
+        ? `<div class="paction leave" data-action="out">Départ</div>`
+        : `<div class="paction arrive" data-action="in">Arrivée</div>`;
+      const btn2 = onBreak
+        ? `<div class="paction resume" data-action="break_end">Reprise</div>`
+        : `<div class="paction pause" data-action="break_start">En pause</div>`;
+
+      row.innerHTML = `
+        <div class="dot ${dotClass}"></div>
+        <div class="pinfo">
+          <div class="pname">${escapeHtml(emp.name)}</div>
+          <div class="pstatus ${dotClass}">${statusHtml}</div>
+        </div>
+        <div class="paction-group">${btn1}${btn2}</div>
+      `;
+
+      row.querySelectorAll('[data-action]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const action = btn.getAttribute('data-action');
+          punch(emp.id, action);
+        });
+      });
+
+      list.appendChild(row);
+    });
+  }
+
+  // ---------- Equipe tab ----------
+  function renderEquipe(){
+    const list = $('#equipeList');
+    list.innerHTML = '';
+    employees.forEach(emp => {
+      const info = currentStateInfo(emp.id);
+      const dotClass = info.state === 'in' ? 'in' : (info.state === 'break' ? 'break' : '');
+      const row = document.createElement('div');
+      row.className = 'person';
+      row.innerHTML = `
+        <div class="dot ${dotClass}"></div>
+        <div class="pinfo"><div class="pname">${escapeHtml(emp.name)}</div></div>
+        <button class="removebtn" data-id="${emp.id}">Supprimer</button>
+      `;
+      list.appendChild(row);
+    });
+    $$('.removebtn').forEach(btn => {
+      btn.addEventListener('click', async (e) => {
+        const id = e.currentTarget.getAttribute('data-id');
+        employees = employees.filter(x => x.id !== id);
+        await saveEmployees();
+        render();
+      });
+    });
+  }
+
+  async function addEmployee(){
+    const input = $('#newName');
+    const name = input.value.trim();
+    if(!name) return;
+    employees.push({ id: uid(), name });
+    input.value = '';
+    await saveEmployees();
+    render();
+  }
+
+  // ---------- Calendrier tab ----------
+  function punchesForEmpDay(empId, dayStart, dayEnd){
+    return punches
+      .filter(p => p.employeeId === empId && p.ts >= dayStart.getTime() && p.ts < dayEnd.getTime())
+      .sort((a,b) => a.ts - b.ts);
+  }
+
+  function periodTotals(startTs, endTs){
+    const totals = {};
+    const now = Date.now();
+    employees.forEach(emp => {
+      const evs = punches.filter(p => p.employeeId === emp.id).sort((a,b)=>a.ts-b.ts);
+      totals[emp.id] = accumulate(evs, startTs, endTs, now);
+    });
+    return totals;
+  }
+
+  function renderCalendar(){
+    const y = calAnchor.getFullYear(), m = calAnchor.getMonth();
+    $('#navLabel').textContent = calAnchor.toLocaleDateString('fr-FR', {month:'long', year:'numeric'});
+
+    const firstOfMonth = new Date(y, m, 1);
+    const startOffset = (firstOfMonth.getDay() + 6) % 7;
+    const daysInMonth = new Date(y, m+1, 0).getDate();
+    const today = new Date();
+
+    const activeDays = new Set();
+    punches.forEach(p => {
+      const d = new Date(p.ts);
+      if(d.getFullYear()===y && d.getMonth()===m) activeDays.add(d.getDate());
+    });
+
+    const grid = $('#calGrid');
+    grid.innerHTML = '';
+    for(let i=0; i<startOffset; i++){
+      const blank = document.createElement('div');
+      blank.className = 'cal-cell blank';
+      grid.appendChild(blank);
+    }
+    for(let d=1; d<=daysInMonth; d++){
+      const cellDate = new Date(y, m, d);
+      const cell = document.createElement('div');
+      cell.className = 'cal-cell';
+      if(sameDay(cellDate, today)) cell.classList.add('today');
+      if(sameDay(cellDate, selectedDate)) cell.classList.add('selected');
+      cell.innerHTML = `<span class="daynum">${d}</span>` + (activeDays.has(d) ? `<span class="marks"><span class="mk"></span></span>` : '');
+      cell.addEventListener('click', () => {
+        selectedDate = cellDate;
+        renderCalendar();
+        renderDayPanel();
+      });
+      grid.appendChild(cell);
+    }
+
+    const monthStart = new Date(y, m, 1, 0,0,0,0);
+    const monthEnd = new Date(y, m+1, 1, 0,0,0,0);
+    const totals = totalsScope === 'all'
+      ? periodTotals(-Infinity, Infinity)
+      : periodTotals(monthStart.getTime(), monthEnd.getTime());
+    $('#totalsLabel').textContent = totalsScope === 'all' ? 'Total depuis le début' : 'Total du mois';
+    const body = $('#monthBody');
+    body.innerHTML = '';
+    let grandWork = 0, grandBreak = 0;
+    if(employees.length === 0){
+      body.innerHTML = `<tr><td colspan="3" style="color:var(--ink-dim);">Aucun prénom enregistré.</td></tr>`;
+    } else {
+      employees.forEach(emp => {
+        const t = totals[emp.id] || {workMs:0, breakMs:0};
+        grandWork += t.workMs; grandBreak += t.breakMs;
+        const tr = document.createElement('tr');
+        tr.innerHTML = `<td>${escapeHtml(emp.name)}</td><td class="hours">${fmtDuration(t.workMs)}</td><td class="pause">${fmtDuration(t.breakMs)}</td>`;
+        body.appendChild(tr);
+      });
+      const trTotal = document.createElement('tr');
+      trTotal.className = 'total';
+      trTotal.innerHTML = `<td>Total équipe</td><td class="hours">${fmtDuration(grandWork)}</td><td class="pause">${fmtDuration(grandBreak)}</td>`;
+      body.appendChild(trTotal);
+    }
+  }
+
+  function renderDayPanel(){
+    $('#dayTitle').textContent = selectedDate.toLocaleDateString('fr-FR', {weekday:'long', day:'numeric', month:'long'});
+    const dayStart = new Date(selectedDate.getFullYear(), selectedDate.getMonth(), selectedDate.getDate(), 0,0,0,0);
+    const dayEnd = new Date(dayStart.getTime() + 86400000);
+
+    const wrap = $('#dayDetail');
+    wrap.innerHTML = '';
+    if(employees.length === 0){
+      wrap.innerHTML = `<p class="demp-none">Aucun prénom enregistré.</p>`;
+      return;
+    }
+    employees.forEach(emp => {
+      const list = punchesForEmpDay(emp.id, dayStart, dayEnd);
+      const totals = accumulate(list, dayStart.getTime(), dayEnd.getTime(), Date.now());
+      const row = document.createElement('div');
+      row.className = 'demp';
+
+      const chips = list.map(p => {
+        return `<span class="chip ${p.type}" data-punch="${p.id}">${TYPE_LABELS[p.type]} ${fmtTime(p.ts)}</span>`;
+      }).join('');
+
+      const nextType = { out:'in', in:'out', break:'break_end' }[stateAfter(list)];
+
+      const totalsHtml = (totals.workMs > 0 || totals.breakMs > 0)
+        ? `<div class="demp-totals">
+             ${totals.workMs > 0 ? `<span class="w">${fmtDuration(totals.workMs)}</span>` : ''}
+             ${totals.breakMs > 0 ? `<span class="p">pause ${fmtDuration(totals.breakMs)}</span>` : ''}
+           </div>`
+        : '';
+
+      const firstIn = list.find(p => p.type === 'in');
+      const lastOut = [...list].reverse().find(p => p.type === 'out');
+      const recapHtml = (firstIn || lastOut)
+        ? `<div class="demp-recap">
+             <span>Arrivée <b>${firstIn ? fmtTime(firstIn.ts) : '—'}</b></span>
+             <span>Départ <b>${lastOut ? fmtTime(lastOut.ts) : '—'}</b></span>
+           </div>`
+        : `<p class="demp-none">Pas de pointage ce jour</p>`;
+
+      row.innerHTML = `
+        <div class="demp-head">
+          <span class="demp-name">${escapeHtml(emp.name)}</span>
+          ${totalsHtml}
+        </div>
+        ${recapHtml}
+        <div class="chips">
+          ${chips}
+          <span class="chip addnew" data-addfor="${emp.id}" data-nexttype="${nextType}">+ Pointage</span>
+        </div>
+      `;
+      wrap.appendChild(row);
+    });
+
+    $$('.chip[data-punch]').forEach(chip => {
+      chip.addEventListener('click', () => {
+        const pid = chip.getAttribute('data-punch');
+        const p = punches.find(x => x.id === pid);
+        if(!p) return;
+        openModal({ mode:'edit', employeeId: p.employeeId, punchId: p.id, type: p.type, date: new Date(p.ts) });
+      });
+    });
+    $$('.chip[data-addfor]').forEach(chip => {
+      chip.addEventListener('click', () => {
+        const empId = chip.getAttribute('data-addfor');
+        const nextType = chip.getAttribute('data-nexttype');
+        const dayList = punchesForEmpDay(empId, dayStart, dayEnd);
+        const findLast = (t) => [...dayList].reverse().find(p => p.type === t) || null;
+        const ctxMap = { in: findLast('in'), out: findLast('out'), break_start: findLast('break_start'), break_end: findLast('break_end') };
+        const base = new Date(selectedDate);
+        const now = new Date();
+        if(sameDay(base, now)){ base.setHours(now.getHours(), now.getMinutes()); }
+        else { base.setHours(9, 0); }
+        openModal({ mode:'new', employeeId: empId, type: nextType, date: base, ctxMap });
+      });
+    });
+  }
+
+  function shiftMonth(dir){
+    calAnchor = new Date(calAnchor.getFullYear(), calAnchor.getMonth()+dir, 1);
+    renderCalendar();
+  }
+
+  // ---------- Clock ----------
+  function tickClock(){
+    const now = new Date();
+    $('#nowTime').textContent = now.toLocaleTimeString('fr-FR');
+    $('#nowDate').textContent = now.toLocaleDateString('fr-FR', {weekday:'long', day:'numeric', month:'long'});
+  }
+  setInterval(tickClock, 1000);
+  tickClock();
+
+  // ---------- Tabs ----------
+  $$('.tab').forEach(tab => {
+    tab.addEventListener('click', () => {
+      $$('.tab').forEach(t => t.classList.remove('active'));
+      tab.classList.add('active');
+      const target = tab.getAttribute('data-tab');
+      $('#view-pointage').style.display = target === 'pointage' ? 'block' : 'none';
+      $('#view-calendrier').style.display = target === 'calendrier' ? 'block' : 'none';
+      $('#view-equipe').style.display = target === 'equipe' ? 'block' : 'none';
+      if(target === 'calendrier'){ renderCalendar(); renderDayPanel(); }
+    });
+  });
+
+  $('#navPrev').addEventListener('click', () => shiftMonth(-1));
+  $('#navNext').addEventListener('click', () => shiftMonth(1));
+
+  $$('#totalsToggle .pchip').forEach(chip => {
+    chip.addEventListener('click', () => {
+      $$('#totalsToggle .pchip').forEach(c => c.classList.remove('active'));
+      chip.classList.add('active');
+      totalsScope = chip.getAttribute('data-scope');
+      renderCalendar();
+    });
+  });
+
+  $('#addBtn').addEventListener('click', addEmployee);
+  $('#newName').addEventListener('keydown', (e) => { if(e.key === 'Enter') addEmployee(); });
+
+  // ---------- Sauvegarde / restauration ----------
+  function exportData(){
+    try{
+      const payload = {
+        app: 'pointeuse',
+        exportedAt: new Date().toISOString(),
+        employees,
+        punches
+      };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], {type: 'application/json'});
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      const stamp = dateInputVal(new Date());
+      a.href = url;
+      a.download = `pointeuse-sauvegarde-${stamp}.json`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }catch(err){
+      console.error('export failed', err);
+      alert("Erreur pendant l'export.");
+    }
+  }
+
+  function importData(file){
+    const reader = new FileReader();
+    reader.onload = async () => {
+      try{
+        const data = JSON.parse(reader.result);
+        if(!Array.isArray(data.employees) || !Array.isArray(data.punches)){
+          alert('Fichier invalide : ce n\'est pas une sauvegarde de la Pointeuse.');
+          return;
+        }
+        const ok = confirm(`Restaurer cette sauvegarde va remplacer toutes les données actuelles (${employees.length} prénom(s), ${punches.length} pointage(s)) par celles du fichier (${data.employees.length} prénom(s), ${data.punches.length} pointage(s)). Continuer ?`);
+        if(!ok) return;
+        employees = data.employees;
+        punches = data.punches;
+        await saveEmployees();
+        await savePunches();
+        render();
+        alert('Sauvegarde restaurée.');
+      }catch(err){
+        console.error('import failed', err);
+        alert('Impossible de lire ce fichier.');
+      }
+    };
+    reader.readAsText(file);
+  }
+
+  $('#exportBtn').addEventListener('click', exportData);
+  $('#importBtn').addEventListener('click', () => $('#importFile').click());
+  $('#importFile').addEventListener('change', (e) => {
+    const file = e.target.files[0];
+    if(file) importData(file);
+    e.target.value = '';
+  });
+
+  function render(){
+    renderPointage();
+    renderEquipe();
+    if($('#view-calendrier').style.display !== 'none'){ renderCalendar(); renderDayPanel(); }
+  }
+
+  load();
+})();
+</script>
+
+</body>
+</html>

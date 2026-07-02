@@ -216,6 +216,19 @@
   }
   .pchip.active{color:var(--accent); border-color:var(--accent); background:var(--accent-dim);}
 
+  .wr-day{
+    margin-top:16px; background:var(--surface); border:1px solid var(--line);
+    border-radius:14px; padding:14px 16px;
+  }
+  .wr-day h4{margin:0 0 10px; font-size:13.5px; font-weight:700; text-transform:capitalize; color:var(--ink);}
+  .wr-row{padding:9px 0; border-bottom:1px solid var(--line);}
+  .wr-row:last-child{border-bottom:none;}
+  .wr-name{font-size:14px; font-weight:600; margin-bottom:3px;}
+  .wr-times{display:flex; gap:14px; font-size:13px; color:var(--ink-dim);}
+  .wr-times b{color:var(--ink); font-weight:700; font-family:"SF Mono","Courier New",monospace;}
+  .wr-times .p{color:var(--accent);}
+  .wr-none{font-size:13px; color:var(--ink-dim); font-style:italic;}
+
   /* --- Modal --- */
   .overlay{
     position:fixed; inset:0; background:rgba(8,9,12,0.7);
@@ -306,7 +319,8 @@
     </div>
 
     <div class="periodrow" id="totalsToggle">
-      <div class="pchip active" data-scope="month">Ce mois</div>
+      <div class="pchip active" data-scope="week">Cette semaine</div>
+      <div class="pchip" data-scope="month">Ce mois</div>
       <div class="pchip" data-scope="all">Depuis le début</div>
     </div>
     <p class="sectionlabel" id="totalsLabel">Total du mois</p>
@@ -314,6 +328,8 @@
       <thead><tr><th>Prénom</th><th style="text-align:right;">Heures</th><th style="text-align:right;">Pause</th></tr></thead>
       <tbody id="monthBody"></tbody>
     </table>
+    <div id="weekRecapWrap" style="display:none;"></div>
+    <button type="button" id="copyRecapBtn" style="width:100%; margin-top:10px; background:var(--surface-2); color:var(--ink); border:1px solid var(--line); border-radius:10px; padding:12px 0; font-size:14px; font-weight:700; cursor:pointer;">Copier le récap</button>
   </section>
 
   <!-- EQUIPE -->
@@ -379,7 +395,8 @@
   let punches = [];   // {id, employeeId, type:'in'|'out'|'break_start'|'break_end', ts: epoch ms}
   let calAnchor = new Date();     // month currently displayed
   let selectedDate = new Date();  // day currently detailed
-  let totalsScope = 'month';      // 'month' | 'all'
+  let totalsScope = 'week';       // 'week' | 'month' | 'all'
+  let lastRecap = null;           // { label, totals } for the copy-recap button
 
   // modal state
   let modalMode = null;      // 'new' | 'edit'
@@ -491,6 +508,13 @@
 
   function sameDay(a, b){
     return a.getFullYear()===b.getFullYear() && a.getMonth()===b.getMonth() && a.getDate()===b.getDate();
+  }
+
+  function getWeekBounds(d){
+    const day = (d.getDay() + 6) % 7; // Monday = 0
+    const start = new Date(d.getFullYear(), d.getMonth(), d.getDate() - day, 0,0,0,0);
+    const end = new Date(start.getTime() + 7*86400000);
+    return { start, end };
   }
 
   function pad2(n){ return String(n).padStart(2,'0'); }
@@ -753,10 +777,70 @@
 
     const monthStart = new Date(y, m, 1, 0,0,0,0);
     const monthEnd = new Date(y, m+1, 1, 0,0,0,0);
-    const totals = totalsScope === 'all'
-      ? periodTotals(-Infinity, Infinity)
-      : periodTotals(monthStart.getTime(), monthEnd.getTime());
-    $('#totalsLabel').textContent = totalsScope === 'all' ? 'Total depuis le début' : 'Total du mois';
+    const weekBounds = getWeekBounds(selectedDate);
+
+    if(totalsScope === 'week'){
+      const lastDay = new Date(weekBounds.end.getTime() - 86400000);
+      const periodLabel = `Semaine du ${weekBounds.start.toLocaleDateString('fr-FR',{day:'numeric',month:'short'})} au ${lastDay.toLocaleDateString('fr-FR',{day:'numeric',month:'short'})}`;
+      $('#totalsLabel').textContent = periodLabel;
+
+      $('#monthTable').style.display = 'none';
+      const wrap = $('#weekRecapWrap');
+      wrap.style.display = 'block';
+      wrap.innerHTML = '';
+
+      const days = [];
+      for(let i=0; i<7; i++){
+        const dayStart = new Date(weekBounds.start.getTime() + i*86400000);
+        const dayEnd = new Date(dayStart.getTime() + 86400000);
+        days.push({dayStart, dayEnd});
+      }
+
+      if(employees.length === 0){
+        wrap.innerHTML = `<p class="wr-none">Aucun prénom enregistré.</p>`;
+      } else {
+        days.forEach(({dayStart, dayEnd}) => {
+          const card = document.createElement('div');
+          card.className = 'wr-day';
+          const dayLabel = dayStart.toLocaleDateString('fr-FR', {weekday:'long', day:'numeric', month:'short'});
+          let rowsHtml = '';
+          let anyForDay = false;
+          employees.forEach(emp => {
+            const list = punchesForEmpDay(emp.id, dayStart, dayEnd);
+            const firstIn = list.find(p => p.type === 'in');
+            const lastOut = [...list].reverse().find(p => p.type === 'out');
+            if(!firstIn && !lastOut) return;
+            anyForDay = true;
+            const t = accumulate(list, dayStart.getTime(), dayEnd.getTime(), Date.now());
+            rowsHtml += `
+              <div class="wr-row">
+                <div class="wr-name">${escapeHtml(emp.name)}</div>
+                <div class="wr-times">
+                  <span>Arrivée <b>${firstIn ? fmtTime(firstIn.ts) : '—'}</b></span>
+                  <span>Départ <b>${lastOut ? fmtTime(lastOut.ts) : '—'}</b></span>
+                  ${t.breakMs > 0 ? `<span class="p">Pause <b>${fmtDuration(t.breakMs)}</b></span>` : ''}
+                </div>
+              </div>`;
+          });
+          card.innerHTML = `<h4>${dayLabel}</h4>` + (anyForDay ? rowsHtml : `<p class="wr-none">Pas de pointage</p>`);
+          wrap.appendChild(card);
+        });
+      }
+
+      lastRecap = { type: 'week', label: periodLabel, days, weekBounds };
+      return;
+    }
+
+    $('#monthTable').style.display = '';
+    $('#weekRecapWrap').style.display = 'none';
+
+    const periodStartTs = totalsScope === 'all' ? -Infinity : monthStart.getTime();
+    const periodEndTs = totalsScope === 'all' ? Infinity : monthEnd.getTime();
+    const periodLabel = totalsScope === 'all' ? 'Depuis le début' : 'Total du mois';
+
+    const totals = periodTotals(periodStartTs, periodEndTs);
+    $('#totalsLabel').textContent = periodLabel;
+    lastRecap = { type: 'aggregate', label: periodLabel, totals };
     const body = $('#monthBody');
     body.innerHTML = '';
     let grandWork = 0, grandBreak = 0;
@@ -892,6 +976,63 @@
       renderCalendar();
     });
   });
+
+  function buildRecapText(){
+    if(!lastRecap) return '';
+
+    if(lastRecap.type === 'week'){
+      const lines = [`Récap ${lastRecap.label} —`, ''];
+      lastRecap.days.forEach(({dayStart, dayEnd}) => {
+        const dayLabel = dayStart.toLocaleDateString('fr-FR', {weekday:'long', day:'numeric', month:'short'});
+        const rows = [];
+        employees.forEach(emp => {
+          const list = punchesForEmpDay(emp.id, dayStart, dayEnd);
+          const firstIn = list.find(p => p.type === 'in');
+          const lastOut = [...list].reverse().find(p => p.type === 'out');
+          if(!firstIn && !lastOut) return;
+          const t = accumulate(list, dayStart.getTime(), dayEnd.getTime(), Date.now());
+          let row = `  ${emp.name} : ${firstIn ? fmtTime(firstIn.ts) : '—'} → ${lastOut ? fmtTime(lastOut.ts) : '—'}`;
+          if(t.breakMs > 0) row += ` (pause ${fmtDuration(t.breakMs)})`;
+          rows.push(row);
+        });
+        lines.push(dayLabel.charAt(0).toUpperCase() + dayLabel.slice(1));
+        if(rows.length) lines.push(...rows);
+        else lines.push('  Pas de pointage');
+        lines.push('');
+      });
+      return lines.join('\n').trim();
+    }
+
+    const lines = [`Récap ${lastRecap.label} —`];
+    let grandWork = 0, grandBreak = 0;
+    employees.forEach(emp => {
+      const t = lastRecap.totals[emp.id] || {workMs:0, breakMs:0};
+      grandWork += t.workMs; grandBreak += t.breakMs;
+      let line = `${emp.name} : ${fmtDuration(t.workMs)}`;
+      if(t.breakMs > 0) line += ` (pause ${fmtDuration(t.breakMs)})`;
+      lines.push(line);
+    });
+    lines.push('');
+    let totalLine = `Total équipe : ${fmtDuration(grandWork)}`;
+    if(grandBreak > 0) totalLine += ` (pause ${fmtDuration(grandBreak)})`;
+    lines.push(totalLine);
+    return lines.join('\n');
+  }
+
+  async function copyRecap(){
+    const text = buildRecapText();
+    if(!text) return;
+    const btn = $('#copyRecapBtn');
+    try{
+      await navigator.clipboard.writeText(text);
+      const original = btn.textContent;
+      btn.textContent = 'Copié !';
+      setTimeout(() => { btn.textContent = original; }, 1500);
+    }catch(err){
+      prompt('Copie manuelle (sélectionne tout et copie) :', text);
+    }
+  }
+  $('#copyRecapBtn').addEventListener('click', copyRecap);
 
   $('#addBtn').addEventListener('click', addEmployee);
   $('#newName').addEventListener('keydown', (e) => { if(e.key === 'Enter') addEmployee(); });
